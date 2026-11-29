@@ -744,7 +744,7 @@ function editInvLines(i,lines){const s=S.supById.get(i.supplier_id);const sv=s?s
   const box=$('#iv-tbl');
   const draw=()=>{box.innerHTML=`<div class="ivlines-ed"><label class="chip" style="margin-bottom:10px"><input type="checkbox" id="el-incl" ${incl?'checked':''}> Prices I type include VAT</label>
    <table class="mvt"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Price ${incl?'incl':'ex'} VAT</th><th class="r">VAT</th><th class="r">Total ex VAT</th><th></th></tr></thead><tbody>
-   ${L.map((l,k)=>l.locked?`<tr><td><b>${esc(l.desc)}</b><small>Received into stock. To change it, cancel and capture the invoice again.</small></td><td class="r">${N(l.qty,3)}</td><td class="r">${R(l.ex)}</td><td class="r">${l.vat?R(l.va):'<span class="muted">No VAT</span>'}</td><td class="r">${R(l.lt)}</td><td></td></tr>`
+   ${L.map((l,k)=>l.locked?`<tr><td><b>${esc(l.desc)}</b><small>Received into stock. To change it, cancel and capture the invoice again.</small></td><td class="r">${N(l.qty,3)}</td><td class="r">${R(incl&&l.vat?l.ex*1.15:l.ex)}</td><td class="r">${l.vat?R(l.va):'<span class="muted">No VAT</span>'}</td><td class="r">${R(l.lt)}</td><td></td></tr>`
      :`<tr data-k="${k}"><td>${l.item_id?`<b>${esc(l.desc)}</b>`:`<input class="el-d" value="${esc(l.desc||'')}" placeholder="e.g. Courier fee" style="width:100%">`}</td>
        <td class="r"><input class="el-q" type="number" step="any" inputmode="decimal" value="${l.qty??''}" style="width:80px;text-align:right"></td>
        <td class="r"><input class="el-p" type="number" step="any" inputmode="decimal" value="${shown(l)}" placeholder="R" style="width:100px;text-align:right"></td>
