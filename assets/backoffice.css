@@ -322,3 +322,6 @@ p.hint.neg{color:var(--bad,#B3261E)}
 #t-invs tr.hitrow td{padding-top:0;border-top:0;font-size:12px;color:var(--ink-2)}
 #t-invs tr.hitrow span{display:inline-block;background:var(--warn-bg);border-radius:6px;padding:2px 7px;margin:0 6px 4px 0}
 #t-invs tr:has(+ tr.hitrow) td{border-bottom:0}
+.ivlines-ed .x{border:0;background:none;color:var(--ink-2);cursor:pointer;font-size:18px}.ivlines-ed .x:hover{color:var(--bad)}
+.ivlines-ed input[type=number],.ivlines-ed input.el-d{padding:6px 8px;font-size:13px}
+.ivlines-ed .tablewrap,.ivlines-ed{overflow-x:auto}

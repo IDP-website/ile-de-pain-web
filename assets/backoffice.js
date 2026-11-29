@@ -716,9 +716,10 @@ async function openInvoice(id){const i=S.invs.find(x=>x.id===id);if(!i)return;co
   $('#dr-panel').innerHTML=`<span class="eyebrow">Supplier invoice${i.inv_no?' · '+esc(i.inv_no):''}</span><h2>${esc(s?.name||'')} ${invStatus(i)}</h2>
    <div class="mvmeta"><div><span>Invoice date</span><b>${fmtD(i.inv_date)}</b></div><div><span>Due</span><b class="${isOver(i)?'neg':''}">${i.due_date?fmtD(i.due_date):'–'}</b></div><div><span>Business</span><b>${esc(coName(i.company))}</b></div><div><span>Captured by</span><b>${esc(whoIs(i.created_by))}</b></div>
     ${i.status==='paid'?`<div><span>Paid</span><b>${fmtD(i.paid_date)}${i.paid_ref?' · '+esc(i.paid_ref):''}</b></div>`:''}${i.notes?`<div class="full"><span>Notes</span><b>${esc(i.notes)}</b></div>`:''}</div>
-   <table class="mvt"><thead><tr><th>Item</th><th class="r">Qty</th><th>Unit</th><th class="r">Price ex VAT</th><th class="r">VAT</th><th class="r">Total ex VAT</th></tr></thead><tbody>
+   <div id="iv-tbl"><table class="mvt"><thead><tr><th>Item</th><th class="r">Qty</th><th>Unit</th><th class="r">Price ex VAT</th><th class="r">VAT</th><th class="r">Total ex VAT</th></tr></thead><tbody>
     ${(lines||[]).map(l=>`<tr><td><b>${esc(l.item_id?S.byId.get(l.item_id)?.name||l.description:l.description)}</b>${!l.item_id?`<small>${(i.source||'').startsWith('video-import')?'Not linked to a stock item':'Other charge'}</small>`:l.receive||(i.source||'').startsWith('video-import')?'':'<small>Not received into stock</small>'}</td><td class="r">${l.qty!=null?N(l.qty,3):''}</td><td>${esc(l.unit||'')}</td><td class="r">${l.unit_price!=null?R(l.unit_price):''}</td><td class="r">${l.vat?R(l.vat_amount):'<span class="muted">No VAT</span>'}</td><td class="r">${R(l.line_total)}</td></tr>`).join('')}
     <tr class="sum"><td colspan="5">Total excl VAT</td><td class="r">${R(i.subtotal)}</td></tr><tr class="sum"><td colspan="5">VAT</td><td class="r">${R(i.vat)}</td></tr><tr class="tot"><td colspan="5">Total incl VAT</td><td class="r">${R(i.total)}</td></tr></tbody></table>
+   ${i.status!=='cancelled'?'<p style="margin:10px 0 0"><button class="btn" id="iv-el">Edit lines or add a charge</button> <span class="muted" style="font-size:12.5px">For example a courier or delivery fee that was left off.</span></p>':''}</div>
    ${i.printed_total!=null&&Math.abs(i.printed_total-i.total)>0.009?`<p class="hint neg">Total printed on the invoice: ${R(i.printed_total)} (difference ${R(i.total-i.printed_total)})</p>`:''}
    ${i.movement_id?`<p class="hint">Stock received: ${esc(S.moves?.find(m=>m.id===i.movement_id)?.ref||'see Stock Movements')}</p>`:''}
    ${i.status!=='cancelled'?`<details class="ivedit"><summary>Edit invoice number, date or notes</summary><div class="payrow"><label>Invoice number<input id="ie-no" value="${esc(i.inv_no||'')}"></label><label>Invoice date<input type="date" id="ie-d" value="${i.inv_date}"></label><label>Due date<input type="date" id="ie-due" value="${i.due_date||''}"></label><label class="grow">Notes<input id="ie-n" value="${esc(i.notes||'')}"></label><button class="btn" id="ie-save">Save changes</button></div></details>`:''}
@@ -730,8 +731,49 @@ async function openInvoice(id){const i=S.invs.find(x=>x.id===id);if(!i)return;co
   $('#iv-paid')&&($('#iv-paid').onclick=()=>upd({status:'paid',paid_date:$('#iv-pdate').value||today(),paid_ref:$('#iv-pref').value||null},'Marked as paid'));
   $('#iv-un')&&($('#iv-un').onclick=()=>upd({status:'unpaid',paid_date:null,paid_ref:null},'Marked as unpaid'));
   $('#iv-file')&&($('#iv-file').onclick=async()=>{const w=window.open('','_blank');const {data,error}=await sb.storage.from('bo-invoices').createSignedUrl(i.file_path,600);if(error){w&&w.close();return toast(error.message)}if(w)w.location=data.signedUrl;else location.href=data.signedUrl});
+  $('#iv-el')&&($('#iv-el').onclick=()=>editInvLines(i,lines||[]));
   $('#iv-x')&&($('#iv-x').onclick=async()=>{if(!confirm(`Cancel this invoice? The stock it received is taken off again, and any prices it raised go back to what they were (unless they've changed since).`))return;
     const {error}=await sb.rpc('bo_cancel_invoice',{iid:id});if(error)return toast(error.message);closeDrawer();toast('Invoice cancelled');await refreshStock();await loadSup();renderSup()})}
+
+// edit the lines of a captured invoice (stock lines that were received stay locked)
+function editInvLines(i,lines){const s=S.supById.get(i.supplier_id);const sv=s?s.vat_registered!==false:true;let incl=false;
+  const locked=l=>!!(l.receive&&l.item_id&&i.movement_id);
+  const L=lines.map(l=>({id:l.id,item_id:l.item_id,desc:l.item_id?(S.byId.get(l.item_id)?.name||l.description):l.description,qty:l.qty==null?null:+l.qty,ex:l.unit_price==null?null:+l.unit_price,vat:sv&&!!l.vat,unit:l.unit,locked:locked(l),lt:+l.line_total||0,va:+l.vat_amount||0}));
+  const shown=l=>l.ex==null?'':+(incl&&l.vat?l.ex*1.15:l.ex).toFixed(4);
+  const calc=l=>l.locked?{t:l.lt,v:l.va}:(l.qty==null||l.ex==null)?{t:0,v:0}:{t:l.qty*l.ex,v:l.vat?l.qty*l.ex*0.15:0};
+  const box=$('#iv-tbl');
+  const draw=()=>{box.innerHTML=`<div class="ivlines-ed"><label class="chip" style="margin-bottom:10px"><input type="checkbox" id="el-incl" ${incl?'checked':''}> Prices I type include VAT</label>
+   <table class="mvt"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Price ${incl?'incl':'ex'} VAT</th><th class="r">VAT</th><th class="r">Total ex VAT</th><th></th></tr></thead><tbody>
+   ${L.map((l,k)=>l.locked?`<tr><td><b>${esc(l.desc)}</b><small>Received into stock. To change it, cancel and capture the invoice again.</small></td><td class="r">${N(l.qty,3)}</td><td class="r">${R(l.ex)}</td><td class="r">${l.vat?R(l.va):'<span class="muted">No VAT</span>'}</td><td class="r">${R(l.lt)}</td><td></td></tr>`
+     :`<tr data-k="${k}"><td>${l.item_id?`<b>${esc(l.desc)}</b>`:`<input class="el-d" value="${esc(l.desc||'')}" placeholder="e.g. Courier fee" style="width:100%">`}</td>
+       <td class="r"><input class="el-q" type="number" step="any" inputmode="decimal" value="${l.qty??''}" style="width:80px;text-align:right"></td>
+       <td class="r"><input class="el-p" type="number" step="any" inputmode="decimal" value="${shown(l)}" placeholder="R" style="width:100px;text-align:right"></td>
+       <td class="r"><input class="el-v" type="checkbox" ${l.vat?'checked':''} ${sv?'':'disabled'} title="VAT applies"></td>
+       <td class="r el-t"></td><td class="r"><button class="x" title="Remove line">×</button></td></tr>`).join('')}
+   <tr class="sum"><td colspan="4">Total excl VAT</td><td class="r" id="el-sub"></td><td></td></tr><tr class="sum"><td colspan="4">VAT</td><td class="r" id="el-vat"></td><td></td></tr><tr class="tot"><td colspan="4">Total incl VAT</td><td class="r" id="el-tot"></td><td></td></tr></tbody></table>
+   ${sv?'':'<p class="hint">This supplier is not VAT registered, so no VAT is added.</p>'}
+   <p style="margin:10px 0 0;display:flex;gap:14px;flex-wrap:wrap"><button class="link" id="el-cour">+ Add courier or delivery fee</button><button class="link" id="el-oth">+ Add other charge</button></p>
+   <div class="dr-act" style="margin-top:14px"><span class="muted" style="font-size:12.5px">Stock and item prices are not changed by these edits.</span><span style="display:flex;gap:8px"><button class="btn" id="el-x">Cancel</button><button class="btn fill" id="el-save">Save lines</button></span></div></div>`;
+    $$('#iv-tbl tr[data-k]').forEach(tr=>{const l=L[+tr.dataset.k];
+      tr.querySelector('.el-d')&&(tr.querySelector('.el-d').oninput=e=>l.desc=e.target.value);
+      tr.querySelector('.el-q').oninput=e=>{l.qty=e.target.value===''?null:+e.target.value;nums()};
+      tr.querySelector('.el-p').oninput=e=>{const v=e.target.value===''?null:+e.target.value;l.ex=v==null?null:(incl&&l.vat?v/1.15:v);nums()};
+      tr.querySelector('.el-v').onchange=e=>{const v=tr.querySelector('.el-p').value;l.vat=e.target.checked;if(v!=='')l.ex=incl&&l.vat?+v/1.15:+v;nums()};
+      tr.querySelector('.x').onclick=()=>{L.splice(+tr.dataset.k,1);draw()}});
+    $('#el-incl').onchange=e=>{incl=e.target.checked;draw()};
+    const add=d=>{L.push({desc:d,qty:1,ex:null,vat:sv});draw();const p=$$('#iv-tbl .el-p');p[p.length-1]?.focus()};
+    $('#el-cour').onclick=()=>add('Courier / delivery fee');$('#el-oth').onclick=()=>{add('');const d=$$('#iv-tbl .el-d');d[d.length-1]?.focus()};
+    $('#el-x').onclick=()=>openInvoice(i.id);$('#el-save').onclick=save;nums()};
+  const nums=()=>{let sub=0,vat=0;$$('#iv-tbl tr[data-k]').forEach(tr=>{const c=calc(L[+tr.dataset.k]);tr.querySelector('.el-t').textContent=R(c.t)});
+    L.forEach(l=>{const c=calc(l);sub+=c.t;vat+=c.v});$('#el-sub').textContent=R(sub);$('#el-vat').textContent=R(vat);$('#el-tot').textContent=R(sub+vat)};
+  const save=async()=>{const ed=L.filter(l=>!l.locked);
+    if(ed.some(l=>l.qty==null||l.ex==null))return toast('Every line needs a quantity and a price');
+    if(ed.some(l=>!l.item_id&&!(l.desc||'').trim()))return toast('Describe each charge');
+    $('#el-save').disabled=true;
+    const {error}=await sb.rpc('bo_edit_invoice_lines',{iid:i.id,p:{lines:ed.map(l=>({...(l.id?{id:l.id}:{}),description:(l.desc||'').trim(),qty:l.qty,unit_price:+l.ex.toFixed(4),vat:l.vat}))}});
+    if(error){$('#el-save').disabled=false;return toast('Not saved: '+error.message)}
+    toast('Invoice lines saved');await loadSup();renderSup();openInvoice(i.id)};
+  draw()}
 
 // capture invoice
 function openInvoiceEd(sid){
