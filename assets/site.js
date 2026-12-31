@@ -68,7 +68,11 @@ function status(){
   document.querySelectorAll("[data-hours]").forEach(el=>el.innerHTML=[0,1,2,3,4,5,6].map(k=>{const d=dayAt(k),oo=hoursOn(d);const lbl=k===0?`${DAYS[d.day]} · today`:`${DAYS[d.day]} ${d.d} ${MON[d.m]}`;return `<div class="${k===0?"today":""} ${oo?"":"closed"}${isFest(d)?" fest":""}"><span>${lbl}</span><span>${oo?HM(oo[0])+" to "+HM(oo[1]):"Closed"}</span></div>`}).join(""));
 }
 (function(){const t=sast();const show=(t.m>=11)||(t.m===1&&t.d<=11);if(!show)return;
-const b=document.createElement("div");b.className="festbar";b.innerHTML=`<b>Festive hours</b><span>16 Dec to 9 Jan: 08:00 to 15:00, including Sundays & Mondays</span><span>24 Dec until 13:00 · 3 Jan brunch until 13:30 · Closed 20, 25 & 26 Dec and 1 & 2 Jan</span>`;document.body.prepend(b);const nv=document.getElementById("nav");const fit=()=>{nv.style.top=Math.max(0,b.offsetHeight-scrollY)+"px"};fit();addEventListener("scroll",fit,{passive:true});addEventListener("resize",fit)})();
+const b=document.createElement("div");b.className="festbar";
+const ny=(t.m===12&&t.d>=27)||(t.m===1&&t.d<=2), after=t.m===1&&t.d>=3;
+b.innerHTML=ny?`<b>Happy New Year</b><span>We are closed Friday 1 and Saturday 2 January</span><span>Back on Sunday 3 January, 08:00 to 13:30</span>`
+ :after?`<b>Festive hours</b><span>Sun 3 Jan 08:00 to 13:30 · open every day until Sat 9 Jan, 08:00 to 15:00</span><span>Closed Sun 10 & Mon 11 Jan · normal hours from Tue 12 Jan</span>`
+ :`<b>Festive hours</b><span>16 Dec to 9 Jan: 08:00 to 15:00, including Sundays & Mondays</span><span>24 Dec until 13:00 · 3 Jan brunch until 13:30 · Closed 20, 25 & 26 Dec and 1 & 2 Jan</span>`;document.body.prepend(b);const nv=document.getElementById("nav");const fit=()=>{nv.style.top=Math.max(0,b.offsetHeight-scrollY)+"px"};fit();addEventListener("scroll",fit,{passive:true});addEventListener("resize",fit)})();
 status();setInterval(status,60000);
 
 /* the sky follows the real time of day in Knysna */
